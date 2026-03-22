@@ -1,0 +1,1032 @@
+{
+  "name": "AI Lead Scorer & Router",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "responseNode",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "X-Workflow",
+                "value": "ai-lead-scorer-v1"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Webhook: Lead Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300],
+      "webhookId": "lead-intake"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-name",
+              "name": "lead_name",
+              "value": "={{ $json.body.name || 'Unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-email",
+              "name": "lead_email",
+              "value": "={{ $json.body.email || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-company",
+              "name": "company",
+              "value": "={{ $json.body.company || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-title",
+              "name": "title",
+              "value": "={{ $json.body.title || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-source",
+              "name": "source",
+              "value": "={{ $json.body.source || 'direct' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-message",
+              "name": "message",
+              "value": "={{ $json.body.message || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-budget",
+              "name": "budget",
+              "value": "={{ $json.body.budget || 'Not specified' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-timeline",
+              "name": "timeline",
+              "value": "={{ $json.body.timeline || 'Not specified' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-phone",
+              "name": "phone",
+              "value": "={{ $json.body.phone || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-received",
+              "name": "received_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "field-id",
+              "name": "lead_id",
+              "value": "={{ 'LEAD-' + $now.toMillis().toString().slice(-8) + '-' + Math.random().toString(36).slice(2,6).toUpperCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Normalize Lead Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/api/v1/people/match",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.APOLLO_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"email\": \"{{ $json.lead_email }}\",\n  \"organization_name\": \"{{ $json.company }}\"\n}",
+        "options": {
+          "timeout": 10000,
+          "fullResponse": false
+        }
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Enrich: Apollo Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-company",
+              "leftValue": "={{ $json.person?.organization?.name || $json.company }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Has Company Data?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "enrich-company-name",
+              "name": "enriched_company",
+              "value": "={{ $('Enrich: Apollo Lookup').item.json.person?.organization?.name || $('Normalize Lead Fields').item.json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "enrich-company-size",
+              "name": "company_size",
+              "value": "={{ $('Enrich: Apollo Lookup').item.json.person?.organization?.estimated_num_employees || 'Unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "enrich-industry",
+              "name": "industry",
+              "value": "={{ $('Enrich: Apollo Lookup').item.json.person?.organization?.industry || 'Unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "enrich-linkedin",
+              "name": "linkedin_url",
+              "value": "={{ $('Enrich: Apollo Lookup').item.json.person?.linkedin_url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "enrich-seniority",
+              "name": "seniority",
+              "value": "={{ $('Enrich: Apollo Lookup').item.json.person?.seniority || 'Unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "enrich-revenue",
+              "name": "annual_revenue",
+              "value": "={{ $('Enrich: Apollo Lookup').item.json.person?.organization?.annual_revenue_printed || 'Unknown' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Merge Enrichment Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [960, 200]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "default-company",
+              "name": "enriched_company",
+              "value": "={{ $('Normalize Lead Fields').item.json.company || 'Unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "default-size",
+              "name": "company_size",
+              "value": "Unknown",
+              "type": "string"
+            },
+            {
+              "id": "default-industry",
+              "name": "industry",
+              "value": "Unknown",
+              "type": "string"
+            },
+            {
+              "id": "default-linkedin",
+              "name": "linkedin_url",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "default-seniority",
+              "name": "seniority",
+              "value": "Unknown",
+              "type": "string"
+            },
+            {
+              "id": "default-revenue",
+              "name": "annual_revenue",
+              "value": "Unknown",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "Set Default Enrichment",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [960, 440]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an expert B2B lead qualification analyst. Your job is to evaluate inbound leads and assign a quality score from 0 to 100.\n\nYou MUST respond with valid JSON only. No markdown, no code fences, no extra text.\n\nScoring Criteria (each weighted):\n\n1. COMPANY FIT (0-30 points)\n   - Company size > 200 employees: +15\n   - Company size 50-200: +10\n   - Company size 10-49: +5\n   - Known industry with high LTV (SaaS, fintech, healthcare, enterprise): +15\n   - Mid-tier industry (e-commerce, manufacturing, logistics): +10\n   - Unknown or low-value industry: +0-5\n\n2. BUYER INTENT (0-35 points)\n   - Clear budget stated ($50k+): +15\n   - Moderate budget ($10k-50k): +10\n   - No budget mentioned: +0\n   - Specific timeline (this quarter/month): +10\n   - General timeline (this year): +5\n   - No timeline: +0\n   - Detailed message describing specific needs: +10\n   - Generic message: +3\n   - No message: +0\n\n3. DECISION AUTHORITY (0-20 points)\n   - C-suite (CEO, CTO, CFO, COO): +20\n   - VP/Director level: +15\n   - Manager/Head of: +10\n   - Individual contributor: +5\n   - Unknown title: +3\n\n4. ENGAGEMENT QUALITY (0-15 points)\n   - Corporate email domain: +8\n   - Personal email (gmail, etc): +2\n   - Phone number provided: +4\n   - Source is referral or partner: +3\n\nFew-shot examples:\n\nInput: {\"name\":\"Sarah Chen\",\"email\":\"sarah@stripe.com\",\"company\":\"Stripe\",\"title\":\"VP of Engineering\",\"budget\":\"$100k+\",\"timeline\":\"Q1 2026\",\"message\":\"We need to automate our deployment pipeline across 12 microservices. Currently spending 40 engineering hours/week on manual processes.\",\"source\":\"partner_referral\"}\nOutput: {\"score\":92,\"breakdown\":{\"company_fit\":28,\"buyer_intent\":34,\"decision_authority\":15,\"engagement_quality\":15},\"reasoning\":\"Stripe is a large fintech company (high LTV industry). VP-level buyer with specific technical needs, clear high budget, and immediate timeline. Referral source indicates warm lead. The detailed message shows genuine pain point and quantified problem.\",\"recommended_action\":\"immediate_call\",\"priority\":\"P0\",\"follow_up_questions\":[\"What CI/CD tools are you currently using?\",\"Who else is involved in the evaluation process?\",\"What's your target completion date for the migration?\"]}\n\nInput: {\"name\":\"Mike Johnson\",\"email\":\"mike.j@gmail.com\",\"company\":\"\",\"title\":\"\",\"budget\":\"Not specified\",\"timeline\":\"Not specified\",\"message\":\"interested in your product\",\"source\":\"website_form\"}\nOutput: {\"score\":8,\"breakdown\":{\"company_fit\":0,\"buyer_intent\":3,\"decision_authority\":3,\"engagement_quality\":2},\"reasoning\":\"No company information, personal email, no title, no budget or timeline. The message is extremely generic with no specifics about needs. This appears to be a casual inquiry with very low purchase intent.\",\"recommended_action\":\"nurture_sequence\",\"priority\":\"P3\",\"follow_up_questions\":[\"What company are you with?\",\"What specific challenges are you looking to solve?\",\"What's your role in evaluating solutions?\"]}\n\nNow analyze the following lead:"
+            },
+            {
+              "role": "user",
+              "content": "=Lead Data:\n{\n  \"name\": \"{{ $('Normalize Lead Fields').item.json.lead_name }}\",\n  \"email\": \"{{ $('Normalize Lead Fields').item.json.lead_email }}\",\n  \"company\": \"{{ $json.enriched_company }}\",\n  \"company_size\": \"{{ $json.company_size }}\",\n  \"industry\": \"{{ $json.industry }}\",\n  \"annual_revenue\": \"{{ $json.annual_revenue }}\",\n  \"title\": \"{{ $('Normalize Lead Fields').item.json.title }}\",\n  \"seniority\": \"{{ $json.seniority }}\",\n  \"budget\": \"{{ $('Normalize Lead Fields').item.json.budget }}\",\n  \"timeline\": \"{{ $('Normalize Lead Fields').item.json.timeline }}\",\n  \"message\": \"{{ $('Normalize Lead Fields').item.json.message }}\",\n  \"source\": \"{{ $('Normalize Lead Fields').item.json.source }}\",\n  \"phone\": \"{{ $('Normalize Lead Fields').item.json.phone }}\",\n  \"linkedin\": \"{{ $json.linkedin_url }}\"\n}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.1,
+          "maxTokens": 800,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "AI: Score Lead",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [1200, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-cred-1",
+          "name": "OpenAI API"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "parse-score",
+              "name": "score",
+              "value": "={{ JSON.parse($json.text || $json.message?.content || '{}').score || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "parse-reasoning",
+              "name": "reasoning",
+              "value": "={{ JSON.parse($json.text || $json.message?.content || '{}').reasoning || 'Unable to score' }}",
+              "type": "string"
+            },
+            {
+              "id": "parse-action",
+              "name": "recommended_action",
+              "value": "={{ JSON.parse($json.text || $json.message?.content || '{}').recommended_action || 'review' }}",
+              "type": "string"
+            },
+            {
+              "id": "parse-priority",
+              "name": "priority",
+              "value": "={{ JSON.parse($json.text || $json.message?.content || '{}').priority || 'P2' }}",
+              "type": "string"
+            },
+            {
+              "id": "parse-breakdown",
+              "name": "score_breakdown",
+              "value": "={{ JSON.stringify(JSON.parse($json.text || $json.message?.content || '{}').breakdown || {}) }}",
+              "type": "string"
+            },
+            {
+              "id": "parse-questions",
+              "name": "follow_up_questions",
+              "value": "={{ JSON.stringify(JSON.parse($json.text || $json.message?.content || '{}').follow_up_questions || []) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": 80,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputLabel": "High (80-100)"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": 40,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputLabel": "Medium (40-79)"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputLabel": "Low (0-39)"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "Route by Score",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [1680, 300]
+    },
+    {
+      "parameters": {
+        "channel": "=#sales-leads",
+        "text": "=:fire: *Hot Lead Alert* :fire:\n\n*Lead:* {{ $('Normalize Lead Fields').item.json.lead_name }}\n*Company:* {{ $('Merge Enrichment Data').item.json.enriched_company || $('Set Default Enrichment').item.json.enriched_company }}\n*Title:* {{ $('Normalize Lead Fields').item.json.title }}\n*Score:* {{ $json.score }}/100 ({{ $json.priority }})\n*Budget:* {{ $('Normalize Lead Fields').item.json.budget }}\n*Timeline:* {{ $('Normalize Lead Fields').item.json.timeline }}\n\n*AI Analysis:*\n{{ $json.reasoning }}\n\n*Recommended Action:* {{ $json.recommended_action }}\n*Follow-up Questions:*\n{{ JSON.parse($json.follow_up_questions).map((q, i) => `${i+1}. ${q}`).join('\\n') }}\n\n*Contact:* {{ $('Normalize Lead Fields').item.json.lead_email }} {{ $('Normalize Lead Fields').item.json.phone ? '| ' + $('Normalize Lead Fields').item.json.phone : '' }}\n*Lead ID:* {{ $('Normalize Lead Fields').item.json.lead_id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "a1b2c3d4-0010-4000-8000-000000000010",
+      "name": "Slack: Hot Lead Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1920, 100],
+      "credentials": {
+        "slackApi": {
+          "id": "slack-cred-1",
+          "name": "Slack API"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.customer.io/v1/send/email",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CUSTOMERIO_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"transactional_message_id\": \"nurture-welcome-1\",\n  \"to\": \"{{ $('Normalize Lead Fields').item.json.lead_email }}\",\n  \"identifiers\": {\n    \"email\": \"{{ $('Normalize Lead Fields').item.json.lead_email }}\"\n  },\n  \"message_data\": {\n    \"lead_name\": \"{{ $('Normalize Lead Fields').item.json.lead_name }}\",\n    \"company\": \"{{ $('Merge Enrichment Data').item.json.enriched_company || $('Set Default Enrichment').item.json.enriched_company }}\",\n    \"lead_score\": {{ $json.score }},\n    \"recommended_content\": \"case-studies\"\n  }\n}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "a1b2c3d4-0011-4000-8000-000000000011",
+      "name": "Email: Nurture Sequence",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1920, 300],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Lead Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $('Normalize Lead Fields').item.json.lead_id }}",
+            "received_at": "={{ $('Normalize Lead Fields').item.json.received_at }}",
+            "name": "={{ $('Normalize Lead Fields').item.json.lead_name }}",
+            "email": "={{ $('Normalize Lead Fields').item.json.lead_email }}",
+            "company": "={{ $('Merge Enrichment Data').item.json.enriched_company || $('Set Default Enrichment').item.json.enriched_company || 'Unknown' }}",
+            "title": "={{ $('Normalize Lead Fields').item.json.title }}",
+            "source": "={{ $('Normalize Lead Fields').item.json.source }}",
+            "budget": "={{ $('Normalize Lead Fields').item.json.budget }}",
+            "timeline": "={{ $('Normalize Lead Fields').item.json.timeline }}",
+            "score": "={{ $json.score }}",
+            "priority": "={{ $json.priority }}",
+            "tier": "High",
+            "reasoning": "={{ $json.reasoning }}",
+            "action": "={{ $json.recommended_action }}",
+            "enriched_industry": "={{ $('Merge Enrichment Data').item.json.industry || $('Set Default Enrichment').item.json.industry || '' }}",
+            "enriched_company_size": "={{ $('Merge Enrichment Data').item.json.company_size || $('Set Default Enrichment').item.json.company_size || '' }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0012-4000-8000-000000000012",
+      "name": "Sheets: Log High Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2160, 100],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gsheets-cred-1",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Lead Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $('Normalize Lead Fields').item.json.lead_id }}",
+            "received_at": "={{ $('Normalize Lead Fields').item.json.received_at }}",
+            "name": "={{ $('Normalize Lead Fields').item.json.lead_name }}",
+            "email": "={{ $('Normalize Lead Fields').item.json.lead_email }}",
+            "company": "={{ $('Merge Enrichment Data').item.json.enriched_company || $('Set Default Enrichment').item.json.enriched_company || 'Unknown' }}",
+            "title": "={{ $('Normalize Lead Fields').item.json.title }}",
+            "source": "={{ $('Normalize Lead Fields').item.json.source }}",
+            "budget": "={{ $('Normalize Lead Fields').item.json.budget }}",
+            "timeline": "={{ $('Normalize Lead Fields').item.json.timeline }}",
+            "score": "={{ $json.score }}",
+            "priority": "={{ $json.priority }}",
+            "tier": "Medium",
+            "reasoning": "={{ $json.reasoning }}",
+            "action": "={{ $json.recommended_action }}",
+            "enriched_industry": "={{ $('Merge Enrichment Data').item.json.industry || $('Set Default Enrichment').item.json.industry || '' }}",
+            "enriched_company_size": "={{ $('Merge Enrichment Data').item.json.company_size || $('Set Default Enrichment').item.json.company_size || '' }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0013-4000-8000-000000000013",
+      "name": "Sheets: Log Medium Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2160, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gsheets-cred-1",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Lead Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $('Normalize Lead Fields').item.json.lead_id }}",
+            "received_at": "={{ $('Normalize Lead Fields').item.json.received_at }}",
+            "name": "={{ $('Normalize Lead Fields').item.json.lead_name }}",
+            "email": "={{ $('Normalize Lead Fields').item.json.lead_email }}",
+            "company": "={{ $('Merge Enrichment Data').item.json.enriched_company || $('Set Default Enrichment').item.json.enriched_company || 'Unknown' }}",
+            "title": "={{ $('Normalize Lead Fields').item.json.title }}",
+            "source": "={{ $('Normalize Lead Fields').item.json.source }}",
+            "budget": "={{ $('Normalize Lead Fields').item.json.budget }}",
+            "timeline": "={{ $('Normalize Lead Fields').item.json.timeline }}",
+            "score": "={{ $json.score }}",
+            "priority": "={{ $json.priority }}",
+            "tier": "Low",
+            "reasoning": "={{ $json.reasoning }}",
+            "action": "={{ $json.recommended_action }}",
+            "enriched_industry": "={{ $('Merge Enrichment Data').item.json.industry || $('Set Default Enrichment').item.json.industry || '' }}",
+            "enriched_company_size": "={{ $('Merge Enrichment Data').item.json.company_size || $('Set Default Enrichment').item.json.company_size || '' }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0014-4000-8000-000000000014",
+      "name": "Sheets: Log Low Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2160, 520],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gsheets-cred-1",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"accepted\",\n  \"lead_id\": \"{{ $('Normalize Lead Fields').item.json.lead_id }}\",\n  \"score\": {{ $json.score || 0 }},\n  \"tier\": \"{{ $json.score >= 80 ? 'high' : $json.score >= 40 ? 'medium' : 'low' }}\",\n  \"priority\": \"{{ $json.priority || 'P2' }}\",\n  \"message\": \"Lead received and scored successfully\"\n}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a1b2c3d4-0015-4000-8000-000000000015",
+      "name": "Respond: Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2400, 300]
+    },
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0016-4000-8000-000000000016",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 680]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-workflow",
+              "name": "error_workflow",
+              "value": "AI Lead Scorer & Router",
+              "type": "string"
+            },
+            {
+              "id": "err-node",
+              "name": "error_node",
+              "value": "={{ $json.execution?.error?.node?.name || 'Unknown node' }}",
+              "type": "string"
+            },
+            {
+              "id": "err-message",
+              "name": "error_message",
+              "value": "={{ $json.execution?.error?.message || 'Unknown error' }}",
+              "type": "string"
+            },
+            {
+              "id": "err-time",
+              "name": "error_time",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "err-exec-id",
+              "name": "execution_id",
+              "value": "={{ $json.execution?.id || 'N/A' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0017-4000-8000-000000000017",
+      "name": "Format Error Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 680]
+    },
+    {
+      "parameters": {
+        "channel": "=#ops-alerts",
+        "text": "=:rotating_light: *Workflow Error* :rotating_light:\n\n*Workflow:* {{ $json.error_workflow }}\n*Failed Node:* {{ $json.error_node }}\n*Error:* {{ $json.error_message }}\n*Time:* {{ $json.error_time }}\n*Execution ID:* {{ $json.execution_id }}\n\n<{{ $env.N8N_BASE_URL }}/workflow/executions/{{ $json.execution_id }}|View Execution>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "a1b2c3d4-0018-4000-8000-000000000018",
+      "name": "Slack: Error Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [480, 680],
+      "credentials": {
+        "slackApi": {
+          "id": "slack-cred-1",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Error Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.error_time }}",
+            "workflow": "={{ $json.error_workflow }}",
+            "node": "={{ $json.error_node }}",
+            "error": "={{ $json.error_message }}",
+            "execution_id": "={{ $json.execution_id }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0019-4000-8000-000000000019",
+      "name": "Sheets: Log Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [480, 880],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gsheets-cred-1",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0020-4000-8000-000000000020",
+      "name": "No-Op: Low Score End",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1920, 520]
+    }
+  ],
+  "connections": {
+    "Webhook: Lead Intake": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Fields": {
+      "main": [
+        [
+          {
+            "node": "Enrich: Apollo Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich: Apollo Lookup": {
+      "main": [
+        [
+          {
+            "node": "Has Company Data?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Company Data?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Company Data?": {
+      "main": [
+        [
+          {
+            "node": "Merge Enrichment Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Default Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Enrichment Data": {
+      "main": [
+        [
+          {
+            "node": "AI: Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Default Enrichment": {
+      "main": [
+        [
+          {
+            "node": "AI: Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: Score Lead": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Route by Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Score": {
+      "main": [
+        [
+          {
+            "node": "Slack: Hot Lead Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: Nurture Sequence",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No-Op: Low Score End",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Hot Lead Alert": {
+      "main": [
+        [
+          {
+            "node": "Sheets: Log High Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets: Log High Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: Nurture Sequence": {
+      "main": [
+        [
+          {
+            "node": "Sheets: Log Medium Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets: Log Medium Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No-Op: Low Score End": {
+      "main": [
+        [
+          {
+            "node": "Sheets: Log Low Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: Log High Lead": {
+      "main": [
+        [
+          {
+            "node": "Respond: Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: Log Medium Lead": {
+      "main": [
+        [
+          {
+            "node": "Respond: Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: Log Low Lead": {
+      "main": [
+        [
+          {
+            "node": "Respond: Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Details": {
+      "main": [
+        [
+          {
+            "node": "Slack: Error Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Sheets: Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AI Lead Scorer & Router"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "lead-management",
+      "id": "tag-1"
+    },
+    {
+      "name": "ai-scoring",
+      "id": "tag-2"
+    },
+    {
+      "name": "production",
+      "id": "tag-3"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2026-03-22T10:00:00.000Z",
+  "versionId": "v1-initial"
+}

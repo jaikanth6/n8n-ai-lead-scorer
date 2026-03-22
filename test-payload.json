@@ -1,0 +1,64 @@
+{
+  "leads": [
+    {
+      "_comment": "HIGH SCORE (~90) - Enterprise buyer with clear intent",
+      "name": "Sarah Chen",
+      "email": "sarah.chen@stripe.com",
+      "company": "Stripe",
+      "title": "VP of Engineering",
+      "source": "partner_referral",
+      "message": "We need to automate our deployment pipeline across 12 microservices. Currently spending 40 engineering hours per week on manual deployment processes. Looking for an experienced automation partner who can design and implement CI/CD workflows with proper staging, canary deployments, and rollback capabilities.",
+      "budget": "$100k-200k",
+      "timeline": "Q2 2026",
+      "phone": "+1-415-555-0142"
+    },
+    {
+      "_comment": "MEDIUM SCORE (~55) - Mid-market, some intent signals",
+      "name": "Marcus Rivera",
+      "email": "m.rivera@acmecorp.io",
+      "company": "Acme Corp",
+      "title": "Head of Operations",
+      "source": "website_form",
+      "message": "We're evaluating workflow automation tools for our customer onboarding process. Currently using a mix of Zapier and manual steps. Team of about 30 people.",
+      "budget": "$25k-50k",
+      "timeline": "This year",
+      "phone": ""
+    },
+    {
+      "_comment": "LOW SCORE (~15) - Personal email, no company, vague",
+      "name": "Alex K",
+      "email": "alexk9924@gmail.com",
+      "company": "",
+      "title": "",
+      "source": "website_form",
+      "message": "hi, interested in learning more about automation",
+      "budget": "",
+      "timeline": "",
+      "phone": ""
+    },
+    {
+      "_comment": "HIGH SCORE (~85) - C-suite, clear budget, urgent timeline",
+      "name": "Dr. Priya Sharma",
+      "email": "priya.sharma@healthbridge.com",
+      "company": "HealthBridge Solutions",
+      "title": "CTO",
+      "source": "linkedin_ad",
+      "message": "We're a 500-person healthcare IT company looking to integrate our EHR system with automated patient data workflows. Compliance (HIPAA) is critical. Need someone who understands both n8n and healthcare data standards. Budget is approved for Q2.",
+      "budget": "$75k-150k",
+      "timeline": "Start April 2026",
+      "phone": "+1-617-555-0298"
+    },
+    {
+      "_comment": "MEDIUM-LOW SCORE (~35) - Small company, limited budget",
+      "name": "Tom Baker",
+      "email": "tom@bakersdesign.com",
+      "company": "Baker's Design Studio",
+      "title": "Owner",
+      "source": "google_ads",
+      "message": "Small design agency, 5 people. Want to automate invoicing and project status updates. Nothing too complex.",
+      "budget": "Under $5k",
+      "timeline": "No rush",
+      "phone": "+1-212-555-0177"
+    }
+  ]
+}
